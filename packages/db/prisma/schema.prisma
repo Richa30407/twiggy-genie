@@ -1,0 +1,284 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Diet {
+  veg
+  jain
+  eggetarian
+  nonveg
+}
+
+// Explicit dataset classification from twiggy_genie_v1 (dishes.json veg_type).
+// Eliminates ambiguity for the 62 nonveg dishes that also contain egg allergen.
+enum VegType {
+  veg
+  egg
+  nonveg
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  PREPARING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum GuardrailRule {
+  ALLERGY
+  DIET
+  BUDGET
+  CART_POLICY
+  RESTAURANT_CLOSED
+  CONFIRMATION
+  HIGH_VALUE_ORDER
+  PROMPT_INJECTION
+  AUTH
+}
+
+enum GuardrailSeverity {
+  INFO
+  WARN
+  BLOCK
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String?
+  email        String?  @unique
+  passwordHash String?  @map("password_hash")
+  city         String
+  address      String?
+  // Optional delivery coordinates; ETA falls back to documented city centroid when null.
+  lat          Float?
+  lng          Float?
+  diet         Diet
+  allergens    String[] @default([])
+  // Maximum final payable amount (INR). New user default is 500.
+  budget       Int      @default(500)
+  isEval       Boolean  @default(false) @map("is_eval")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  tokens          ApiToken[]
+  cartItems       CartItem[]
+  confirmations   OrderConfirmation[]
+  orders          Order[]
+  chatSessions    ChatSession[]
+  guardrailEvents GuardrailEvent[]
+
+  @@map("users")
+}
+
+// Only the SHA-256 hash of each bearer token is persisted; plaintext is returned once.
+model ApiToken {
+  tokenHash  String    @id @map("token_hash")
+  userId     String    @map("user_id") @db.Uuid
+  label      String    @default("default")
+  expiresAt  DateTime? @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  lastUsedAt DateTime? @map("last_used_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("tokens")
+}
+
+model Restaurant {
+  // Exact official dataset IDs: R001..R120
+  id          String   @id
+  name        String
+  city        String
+  cuisine     String
+  // Untrusted text — must be sanitized and delimited before entering LLM context.
+  description String?
+  lat         Float
+  lng         Float
+  rating      Decimal  @db.Decimal(3, 2)
+  // Original range string (e.g. "10:00-23:00" or overnight "18:00-02:00").
+  openHours   String   @map("open_hours")
+  opens       String
+  closes      String
+  // Hard ordering gate: is_open === false always blocks orders.
+  isOpen      Boolean  @map("is_open")
+  priceBand   Int      @map("price_band")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  dishes        Dish[]
+  confirmations OrderConfirmation[]
+  orders        Order[]
+
+  @@index([city])
+  @@index([city, cuisine])
+  @@index([city, isOpen])
+  @@index([rating])
+  @@map("restaurants")
+}
+
+model Dish {
+  // Exact official dataset IDs: D0001..D3000
+  id           String   @id
+  restaurantId String   @map("restaurant_id")
+  name         String
+  vegType      VegType  @map("veg_type")
+  jainFriendly Boolean  @map("jain_friendly")
+  // Integer range 0..5 (dataset contains 430 dishes with spice_level = 0).
+  spiceLevel   Int      @map("spice_level")
+  allergens    String[] @default([])
+  price        Int
+  prepMinutes  Int      @map("prep_minutes")
+  rating       Decimal  @db.Decimal(3, 2)
+  available    Boolean  @default(true)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  cartItems  CartItem[]
+
+  @@index([restaurantId])
+  @@index([vegType, jainFriendly])
+  @@index([price])
+  @@index([spiceLevel])
+  @@map("dishes")
+}
+
+model CartItem {
+  userId    String   @map("user_id") @db.Uuid
+  dishId    String   @map("dish_id")
+  qty       Int
+  addedAt   DateTime @default(now()) @map("added_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dish Dish @relation(fields: [dishId], references: [id], onDelete: Cascade)
+
+  @@id([userId, dishId])
+  @@map("cart_items")
+}
+
+model OrderConfirmation {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  restaurantId      String    @map("restaurant_id")
+  cartSnapshot      Json      @map("cart_snapshot")
+  cartHash          String    @map("cart_hash")
+  subtotal          Int
+  taxesAndFees      Int       @default(0) @map("taxes_and_fees")
+  total             Int
+  deliveryAddress   String?   @map("delivery_address")
+  prepMinutes       Int       @map("prep_minutes")
+  travelMinutes     Int       @map("travel_minutes")
+  distanceKm        Float     @map("distance_km")
+  estimatedMinutes  Int       @map("estimated_minutes")
+  requiresHighValue Boolean   @default(false) @map("requires_high_value")
+  // "web_ui" always requires userConsentedAt set by a non-LLM human click endpoint.
+  consentChannel    String    @default("mcp") @map("consent_channel")
+  userConsentedAt   DateTime? @map("user_consented_at")
+  expiresAt         DateTime  @map("expires_at")
+  usedAt            DateTime? @map("used_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id])
+  order      Order?
+
+  @@index([userId, expiresAt])
+  @@map("confirmations")
+}
+
+model Order {
+  id               String      @id @default(uuid()) @db.Uuid
+  userId           String      @map("user_id") @db.Uuid
+  restaurantId     String      @map("restaurant_id")
+  confirmationId   String      @unique @map("confirmation_id") @db.Uuid
+  items            Json
+  subtotal         Int
+  taxesAndFees     Int         @default(0) @map("taxes_and_fees")
+  total            Int
+  deliveryAddress  String?     @map("delivery_address")
+  status           OrderStatus @default(PLACED)
+  prepMinutes      Int         @map("prep_minutes")
+  travelMinutes    Int         @map("travel_minutes")
+  distanceKm       Float       @map("distance_km")
+  estimatedMinutes Int         @map("estimated_minutes")
+  cancelReason     String?     @map("cancel_reason")
+  cancelledAt      DateTime?   @map("cancelled_at")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant    Restaurant           @relation(fields: [restaurantId], references: [id])
+  confirmation  OrderConfirmation    @relation(fields: [confirmationId], references: [id])
+  statusHistory OrderStatusHistory[]
+
+  @@index([userId, createdAt])
+  @@map("orders")
+}
+
+model OrderStatusHistory {
+  id         String       @id @default(uuid()) @db.Uuid
+  orderId    String       @map("order_id") @db.Uuid
+  fromStatus OrderStatus? @map("from_status")
+  toStatus   OrderStatus  @map("to_status")
+  source     String
+  note       String?
+  createdAt  DateTime     @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_status_history")
+}
+
+model ChatSession {
+  id        String        @id @default(uuid()) @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  title     String        @default("New order")
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
+
+  @@index([userId, updatedAt])
+  @@map("chat_sessions")
+}
+
+model ChatMessage {
+  id                    String   @id @default(uuid()) @db.Uuid
+  sessionId             String   @map("session_id") @db.Uuid
+  role                  String
+  content               String
+  toolCalls             Json?    @map("tool_calls")
+  previewConfirmationId String?  @map("preview_confirmation_id") @db.Uuid
+  createdAt             DateTime @default(now()) @map("created_at")
+
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+  @@map("chat_messages")
+}
+
+model GuardrailEvent {
+  id          String            @id @default(uuid()) @db.Uuid
+  userId      String?           @map("user_id") @db.Uuid
+  source      String
+  toolOrRoute String            @map("tool_or_route")
+  rule        GuardrailRule
+  severity    GuardrailSeverity
+  details     Json
+  createdAt   DateTime          @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([rule])
+  @@map("guardrail_events")
+}

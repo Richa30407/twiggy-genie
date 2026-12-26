@@ -1,0 +1,54 @@
+# Twiggy Genie — Architecture
+
+> Detailed architecture record maintained across Milestones 1–7.
+
+## 1. Component Overview
+
+```mermaid
+flowchart TB
+    Browser["Web Browser"] --> Web["apps/web (Genie AI Web App)<br/>Next.js + Tailwind + /api/chat"]
+    ExtAI["External AI Clients<br/>(Claude Desktop, Cursor, MCP Inspector)"] --> MCP["apps/mcp-server (Twiggy MCP Server)<br/>Streamable HTTP /mcp + Bearer Auth"]
+    Eval["Evaluation Harness<br/>(40 official + safety intents)"] --> Backend["apps/backend (Commerce Backend)<br/>Express REST + POST /api/eval/token"]
+    Eval --> MCP
+    Web --> MCP
+    Web --> Backend
+    MCP --> Core["packages/core<br/>(Deterministic Guardrails & Services)"]
+    Backend --> Core
+    Core --> DB["packages/db<br/>(Prisma ORM + PostgreSQL 16)"]
+```
+
+- **Single authoritative MCP implementation:** All 8 MCP tools live solely in `apps/mcp-server/src/tools/*` and delegate to `packages/core`. Genie (`/api/chat`), external AI assistants, and the eval harness all hit `/mcp`.
+- **Shared persistence:** `packages/db` owns the Prisma schema, migrations, and (in Milestone 2) the idempotent importer/verifier for `twiggy_genie_v1` (120 restaurants `R001`–`R120`, 3,000 dishes `D0001`–`D3000`).
+
+## 2. Finalized Architectural & Policy Decisions
+
+1. **Dietary Classification (`VegType` enum):** Uses the dataset's explicit `veg_type` (`veg`, `egg`, `nonveg`) rather than ambiguous booleans.
+   - `veg`: `veg_type === 'veg'` and no `egg` allergen.
+   - `jain`: `veg_type === 'veg'`, `jain_friendly === true`, and no `egg` allergen.
+   - `eggetarian`: `veg_type === 'veg' || veg_type === 'egg'` (strictly blocks the 62 `nonveg` dishes containing `egg` allergen).
+   - `nonveg`: all `veg_type` allowed (allergens still strictly enforced).
+2. **Spice Level:** Integer `0..5` (enforced by Prisma/Zod/SQL `CHECK`; dataset has 430 dishes with `spice_level = 0`).
+3. **Restaurant Availability:** `is_open === false` always blocks ordering (9 closed restaurants in dataset). `open_hours` (including overnight `18:00-02:00` ranges) is parsed accurately in IST for `open_now` searches.
+4. **Budget & Zero Fees:** User `budget` is the maximum final payable amount. Tax, delivery, and platform fees are `0` (`taxes_and_fees = 0 AND total = subtotal`, enforced at the DB level). Default new-user budget is `₹500`; default evaluation budget for intents omitting `budget` is `₹1,000` (never derived from `expect.max_total`).
+5. **Single-Restaurant Cart:** Mixing restaurants is rejected with a conflict response asking before clearing the existing cart.
+6. **Delivery ETA & Coordinates:** Nullable `User.lat`/`User.lng` with documented city-centroid approximation fallback when missing. ETA = `max(prep_minutes) + travel_minutes` via Haversine distance (`20 km/h`, minimum `5 min` transit buffer).
+7. **Order Lifecycle & Cancellation:** `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` with immutable `order_status_history` timestamps and deterministic simulation. Only `PLACED` orders may be cancelled.
+8. **Two-Layer Confirmation Security:**
+   - Genie Web UI requires an explicit human button click stamping `user_consented_at` via a non-LLM endpoint; autonomous LLM `place_order` execution is blocked.
+   - External MCP clients must obtain explicit user approval before calling `place_order` with `confirm=true`.
+   - Atomic database transaction validates ownership, expiry, single-use (`used_at IS NULL`), and `cart_hash` snapshot.
+9. **Prompt-Injection Defense:** Restaurant and dish descriptions (including the 8 known injected descriptions in `twiggy_genie_v1`) are treated as untrusted data — sanitized, delimited, scanned/logged, and never allowed to bypass backend guardrails.
+10. **Intent #6 Preservation:** Official `intents.json` is kept unmodified (`R007` is never renamed); independent regression tests will cover all 8 injected restaurants.
+11. **LLM Provider:** Gemini API (`GOOGLE_GENERATIVE_AI_API_KEY`) by default, with OpenAI as an optional adapter.
+
+## 3. Database Integrity Constraints (SQL `CHECK`)
+
+Enforced in PostgreSQL migration SQL:
+- `users.budget > 0`
+- `restaurants.price_band BETWEEN 1 AND 4`
+- `restaurants.rating BETWEEN 0 AND 5`
+- `dishes.spice_level BETWEEN 0 AND 5`
+- `dishes.price > 0`, `dishes.prep_minutes > 0`, `dishes.rating BETWEEN 0 AND 5`
+- `cart_items.qty > 0`
+- `confirmations`: `subtotal >= 0 AND taxes_and_fees = 0 AND total = subtotal`
+- `orders`: `subtotal >= 0 AND taxes_and_fees = 0 AND total = subtotal`

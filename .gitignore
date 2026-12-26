@@ -1,0 +1,26 @@
+node_modules/
+dist/
+.next/
+out/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+evals/reports/
+packages/db/src/generated/
+*.tsbuildinfo
+
+# Restricted competition data & archives
+packages/db/data/
+*.zip
+
+# Keys, certificates & credential files
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+service-account*.json
+

@@ -1,0 +1,43 @@
+{
+  "name": "twiggy-genie",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Twiggy Genie - Order Food from Any AI Assistant over MCP",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "evals"
+  ],
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "build": "npm run db:generate && npm run build --workspaces --if-present",
+    "typecheck": "npm run db:generate && npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "test": "npm run test --workspaces --if-present",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "db:generate": "npm --workspace=@twiggy/db run generate",
+    "db:migrate": "npm --workspace=@twiggy/db run migrate:deploy",
+    "db:migrate:dev": "npm --workspace=@twiggy/db run migrate:dev",
+    "db:status": "npm --workspace=@twiggy/db run migrate:status",
+    "db:import": "npm --workspace=@twiggy/db run import",
+    "db:verify": "npm --workspace=@twiggy/db run verify",
+    "eval": "npm --workspace=@twiggy/evals run eval"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@types/node": "^22.19.0",
+    "eslint": "^9.39.0",
+    "globals": "^16.0.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.46.0"
+  },
+  "allowScripts": {
+    "@prisma/engines@6.19.3": true,
+    "@prisma/client@6.19.3": true,
+    "prisma@6.19.3": true
+  }
+}
