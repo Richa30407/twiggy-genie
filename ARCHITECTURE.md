@@ -75,3 +75,12 @@ Enforced in PostgreSQL migration SQL:
 - `t >= 3 min`: `PREPARING` (non-cancellable)
 - `t >= max(4, prep_minutes)`: `OUT_FOR_DELIVERY` (non-cancellable)
 - `t >= max(out_for_delivery + 1, estimated_minutes)`: `DELIVERED` (terminal)
+
+## 5. Commerce Backend Security Controls (`apps/backend`)
+
+- **Dual auth boundary:**
+  - `requireUser`: accepts valid `Authorization: Bearer <token>` (SHA-256 hash lookup, revocation/expiry checked) or valid `httpOnly` `HS256` JWT session cookie (`twiggy_session`).
+  - `requireWebSession`: strictly enforces browser session cookie auth (`403 WEB_SESSION_REQUIRED` for Bearer tokens) on `PATCH /api/v1/profile`, `/api/v1/tokens/*`, and `POST /api/v1/confirmations/:id/consent`. This prevents any MCP client or AI assistant from weakening dietary/allergen safety settings, issuing new tokens, or spoofing human order consent.
+- **HTTP hardening:** `helmet()`, `x-powered-by` disabled, strict `CORS_ORIGINS` allowlist (non-browser clients without `Origin` permitted), `express.json({ limit: "64kb" })` payload cap, and separate rate limiters (`auth/eval` tighter than `/api/v1`).
+- **Token-redacted logging:** `request-logger.ts` emits structured JSON access logs while redacting `Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key`, and sensitive query parameters (`token`, `api_key`, `key`, `secret`, `password`), and never logs request bodies.
+- **MCP mount hook:** `createBackendApp({ extraMounts })` allows Milestone 4 to mount the single authoritative `/mcp` Streamable HTTP router on the same Express server with zero duplicate tool implementations.
