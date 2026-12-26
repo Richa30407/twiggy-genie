@@ -52,3 +52,26 @@ Enforced in PostgreSQL migration SQL:
 - `cart_items.qty > 0`
 - `confirmations`: `subtotal >= 0 AND taxes_and_fees = 0 AND total = subtotal`
 - `orders`: `subtotal >= 0 AND taxes_and_fees = 0 AND total = subtotal`
+
+## 4. Documented Delivery ETA & Deterministic Lifecycle Formulas
+
+### Delivery ETA (`packages/core/src/domain/eta.ts`)
+- `prep_minutes = max(item.prepMinutes)` across all items in the cart (parallel kitchen preparation).
+- `distance_km = haversineKm(restaurantCoords, userCoords)`.
+- `travel_minutes = max(5, ceil((distance_km / 20) * 60))` using `20 km/h` average urban speed in India and a `5 min` minimum handover/transit buffer.
+- `estimated_minutes = prep_minutes + travel_minutes`.
+- **City-centroid approximation fallback** (used only when `User.lat` / `User.lng` are `null`):
+  - `Bengaluru`: `(12.9716, 77.5946)`
+  - `Mumbai`: `(19.0760, 72.8777)`
+  - `Delhi`: `(28.6139, 77.2090)`
+  - `Hyderabad`: `(17.3850, 78.4867)`
+  - `Chennai`: `(13.0827, 80.2707)`
+  - `Pune`: `(18.5204, 73.8567)`
+  - Unknown city without coordinates: flat `15 min` travel fallback (`approximationUsed = true`).
+
+### Deterministic Order Lifecycle Simulator (`packages/core/src/domain/lifecycle.ts`)
+- `t >= 0 min`: `PLACED` (cancellable)
+- `t >= 1 min`: `ACCEPTED` (non-cancellable)
+- `t >= 3 min`: `PREPARING` (non-cancellable)
+- `t >= max(4, prep_minutes)`: `OUT_FOR_DELIVERY` (non-cancellable)
+- `t >= max(out_for_delivery + 1, estimated_minutes)`: `DELIVERED` (terminal)

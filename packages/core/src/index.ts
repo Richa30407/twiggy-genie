@@ -1,6 +1,17 @@
-/**
- * @twiggy/core
- * Deterministic guardrails, domain logic (ETA, lifecycle simulator), crypto,
- * and shared commerce services will be implemented in Milestone 2.
- */
-export const CORE_VERSION = "0.1.0";
+export * from "./schemas.js";
+export * from "./guardrails/diet-allergen.js";
+export * from "./guardrails/budget.js";
+export * from "./guardrails/cart-policy.js";
+export * from "./guardrails/confirmation.js";
+export * from "./guardrails/injection.js";
+export * from "./domain/open-hours.js";
+export * from "./domain/eta.js";
+export * from "./domain/lifecycle.js";
+export * from "./auth/tokens.js";
+export * from "./auth/password.js";
+export * from "./services/errors.js";
+export * from "./services/audit.service.js";
+export * from "./services/user.service.js";
+export * from "./services/catalog.service.js";
+export * from "./services/cart.service.js";
+export * from "./services/order.service.js";
