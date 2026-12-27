@@ -8,11 +8,11 @@ export interface AuthenticatedWebSession {
 }
 
 export function getBackendApiUrl(): string {
-  return (process.env.BACKEND_API_URL ?? "http://localhost:4000").replace(/\/$/, "");
+  return (process.env.BACKEND_API_URL ?? "http://localhost:4000").replace(/\/+$/, "");
 }
 
 export function getMcpServerUrl(): string {
-  return process.env.MCP_SERVER_URL ?? `${getBackendApiUrl()}/mcp`;
+  return (process.env.MCP_SERVER_URL ?? `${getBackendApiUrl()}/mcp`).replace(/\/+$/, "");
 }
 
 /**

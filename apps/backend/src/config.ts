@@ -15,6 +15,7 @@ const configSchema = z.object({
     .enum(["true", "false"])
     .optional()
     .transform((v) => (v === undefined ? undefined : v === "true")),
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(180),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30)
@@ -24,6 +25,7 @@ export interface BackendConfig {
   nodeEnv: "development" | "test" | "production";
   isProd: boolean;
   cookieSecure: boolean;
+  trustProxy: number;
   port: number;
   jwtSecret: string;
   corsOrigins: string[];
@@ -52,6 +54,7 @@ export function loadBackendConfig(
     nodeEnv: parsed.NODE_ENV,
     isProd: parsed.NODE_ENV === "production",
     cookieSecure: parsed.COOKIE_SECURE ?? parsed.NODE_ENV === "production",
+    trustProxy: parsed.TRUST_PROXY,
     port: parsed.PORT,
     jwtSecret: parsed.JWT_SECRET,
     corsOrigins,

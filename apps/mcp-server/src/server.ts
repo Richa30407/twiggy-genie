@@ -5,7 +5,7 @@ import express from "express";
 import helmet from "helmet";
 import { createMcpRouter } from "./router.js";
 
-const port = Number(process.env.MCP_PORT ?? 4100);
+const port = Number(process.env.PORT ?? process.env.MCP_PORT ?? 4100);
 const confirmationTtlSeconds = Number(process.env.CONFIRMATION_TTL_SECONDS ?? 300);
 const requireOobWebConsent = process.env.REQUIRE_OOB_WEB_CONSENT === "true";
 const corsOrigins = (process.env.CORS_ORIGINS ?? "http://localhost:3000")
@@ -32,8 +32,22 @@ app.use(
 app.use(express.json({ limit: "64kb" }));
 
 app.get("/health", async (_req, res) => {
-  await prisma.$queryRaw`SELECT 1`;
-  res.json({ status: "ok", service: "twiggy-mcp-server", endpoint: "/mcp" });
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({
+      status: "ok",
+      service: "twiggy-mcp-server",
+      endpoint: "/mcp",
+      database: "connected"
+    });
+  } catch {
+    res.status(503).json({
+      status: "degraded",
+      service: "twiggy-mcp-server",
+      endpoint: "/mcp",
+      database: "disconnected"
+    });
+  }
 });
 
 app.use(

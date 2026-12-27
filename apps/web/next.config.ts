@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
-const backendApiUrl = process.env.BACKEND_API_URL ?? "http://localhost:4000";
-const mcpServerUrl = process.env.MCP_SERVER_URL ?? `${backendApiUrl}/mcp`;
+const backendApiUrl = (process.env.BACKEND_API_URL ?? "http://localhost:4000").replace(/\/+$/, "");
+const mcpServerUrl = (process.env.MCP_SERVER_URL ?? `${backendApiUrl}/mcp`).replace(/\/+$/, "");
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,

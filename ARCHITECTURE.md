@@ -55,7 +55,10 @@ flowchart TB
 - **Multi-stage non-root Docker images (`node:22-alpine` + `openssl`):** `apps/backend/Dockerfile`, `apps/mcp-server/Dockerfile`, `apps/web/Dockerfile`. Every container runs as unprivileged user `node` with `HEALTHCHECK`.
 - **Build-context isolation (`.dockerignore`):** `.env*` (except `.env.example`), `.git`, `node_modules`, build artifacts, `*.zip`, `packages/db/data/`, and `evals/reports/` never enter any Docker image.
 - **Startup ordering (`docker-compose.yml`):** `postgres` (`service_healthy`) → one-shot `migrate` (`prisma migrate deploy`, exit `0`) → `backend` (`/health` healthy) → `web` (`/` healthy), with optional `mcp-server` under `profiles: ["standalone-mcp"]`.
-- **Cookie & CORS hardening:** `httpOnly` `HS256` JWT cookie (`sameSite: "lax"`, `COOKIE_SECURE` defaults to `true` in production), strict `CORS_ORIGINS`, `helmet()`, `x-powered-by` disabled, `64kb` JSON payload limit, tiered rate limiters, and token-redacted structured logging.
+- **Cookie & CORS hardening:** `httpOnly` `HS256` JWT cookie (`sameSite: "lax"`, `COOKIE_SECURE` defaults to `true` in production), `TRUST_PROXY` hop count (`1` behind cloud TLS proxies, `0` locally) for accurate rate limiting, strict `CORS_ORIGINS`, `helmet()`, `x-powered-by` disabled, `64kb` JSON payload limit, tiered rate limiters, and token-redacted structured logging.
+- **Production Compose override (`docker-compose.prod.yml`):** Refuses to start unless `POSTGRES_PASSWORD`, `JWT_SECRET`, and `CORS_ORIGINS` are explicitly supplied; forces `COOKIE_SECURE=true` and `TRUST_PROXY=1`.
+- **Standalone MCP server cloud readiness:** Reads `PORT ?? MCP_PORT ?? 4100` and returns `503` on `/health` if PostgreSQL is unreachable.
+- **Honest LLM eval guard:** `evals/src/run-evals.ts --mode=llm` fails fast and refuses to label `mcp-contract` runs as `llm`. See [DEPLOYMENT.md](DEPLOYMENT.md).
 - **Production Dependency Audit Status (No `--force` Applied):**
   - `npm audit --omit=dev`: `0 critical`, `7 high`, `1 moderate` (`total: 8`). All require **semver-major** upgrades (`prisma@8`, `next@16`, `zod@4`, `openai@7`).
     - `prisma`/`@prisma/config`/`deepmerge-ts`/`effect` (4 high): CLI-only parsing our static `schema.prisma`.

@@ -1,0 +1,31 @@
+# Production override for docker-compose.yml.
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app up -d --build --wait
+#
+# Refuses to start if required secrets/origins are unset so dev defaults can never leak into prod.
+
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}
+
+  migrate:
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}@postgres:5432/${POSTGRES_DB:-twiggy_genie}?schema=public
+
+  backend:
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}@postgres:5432/${POSTGRES_DB:-twiggy_genie}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET (>=32 chars) must be set in production}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS must be set to your HTTPS origin(s)}
+      COOKIE_SECURE: "true"
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+
+  mcp-server:
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}@postgres:5432/${POSTGRES_DB:-twiggy_genie}?schema=public
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS must be set to your HTTPS origin(s)}
+
+  web:
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}@postgres:5432/${POSTGRES_DB:-twiggy_genie}?schema=public

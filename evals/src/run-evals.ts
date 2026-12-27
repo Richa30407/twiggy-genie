@@ -38,6 +38,21 @@ async function main(): Promise<void> {
       process.exitCode = 1;
       return;
     }
+
+    const evalWebUrl = process.env.EVAL_WEB_URL?.trim();
+    if (!evalWebUrl) {
+      console.error(
+        "Refusing to label mcp-contract results as mode='llm'. Live conversational LLM evaluation requires a running web app URL via EVAL_WEB_URL (calling POST /api/chat). See DEPLOYMENT.md for the exact live LLM evaluation procedure."
+      );
+      process.exitCode = 1;
+      return;
+    }
+
+    console.error(
+      "End-to-end automated --mode=llm grading is not yet wired into run-evals.ts. Run live conversational evaluation directly against the deployed /api/chat endpoint as documented in DEPLOYMENT.md so no unverified scores are reported."
+    );
+    process.exitCode = 1;
+    return;
   }
 
   const intentsPath = process.env.INTENTS_PATH
