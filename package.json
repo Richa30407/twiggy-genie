@@ -13,8 +13,8 @@
     "npm": ">=10.0.0"
   },
   "scripts": {
-    "build": "npm run db:generate && npm run build --workspaces --if-present",
-    "typecheck": "npm run db:generate && npm run typecheck --workspaces --if-present",
+    "build": "npm run db:generate && npm --workspace=@twiggy/db run build && npm --workspace=@twiggy/core run build && npm --workspace=@twiggy/mcp-server run build && npm --workspace=@twiggy/backend run build && npm --workspace=@twiggy/web run build && npm --workspace=@twiggy/evals run build",
+    "typecheck": "npm run db:generate && npm --workspace=@twiggy/db run typecheck && npm --workspace=@twiggy/core run typecheck && npm --workspace=@twiggy/mcp-server run typecheck && npm --workspace=@twiggy/backend run typecheck && npm --workspace=@twiggy/web run typecheck && npm --workspace=@twiggy/evals run typecheck",
     "lint": "eslint .",
     "test": "npm run test --workspaces --if-present",
     "db:up": "docker compose up -d postgres",

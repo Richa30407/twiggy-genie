@@ -83,4 +83,13 @@ Enforced in PostgreSQL migration SQL:
   - `requireWebSession`: strictly enforces browser session cookie auth (`403 WEB_SESSION_REQUIRED` for Bearer tokens) on `PATCH /api/v1/profile`, `/api/v1/tokens/*`, and `POST /api/v1/confirmations/:id/consent`. This prevents any MCP client or AI assistant from weakening dietary/allergen safety settings, issuing new tokens, or spoofing human order consent.
 - **HTTP hardening:** `helmet()`, `x-powered-by` disabled, strict `CORS_ORIGINS` allowlist (non-browser clients without `Origin` permitted), `express.json({ limit: "64kb" })` payload cap, and separate rate limiters (`auth/eval` tighter than `/api/v1`).
 - **Token-redacted logging:** `request-logger.ts` emits structured JSON access logs while redacting `Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key`, and sensitive query parameters (`token`, `api_key`, `key`, `secret`, `password`), and never logs request bodies.
-- **MCP mount hook:** `createBackendApp({ extraMounts })` allows Milestone 4 to mount the single authoritative `/mcp` Streamable HTTP router on the same Express server with zero duplicate tool implementations.
+- **MCP mount hook:** `createBackendApp({ extraMounts })` mounts the single authoritative `/mcp` Streamable HTTP router on the same Express server (`apps/backend/src/server.ts`) with zero duplicate tool implementations.
+
+## 6. Twiggy MCP Server (`apps/mcp-server`)
+
+- **Single authoritative implementation:** All 8 required tools live strictly under `apps/mcp-server/src/tools/*` and delegate directly to `@twiggy/core` services with `source: "mcp"`.
+- **Transport:** Official `@modelcontextprotocol/sdk` (`1.32.3`) `StreamableHTTPServerTransport` configured in **stateless mode** (`sessionIdGenerator: undefined`, `enableJsonResponse: true`) mounted at `/mcp`. `GET` and `DELETE` return `405 Method Not Allowed`.
+- **Per-request isolation:** Each HTTP `POST /mcp` request passes `mcpBearerAuth` (SHA-256 hash lookup in `tokens` table, checks `revoked_at` and `expires_at`), instantiates a fresh `McpServer` bound solely to `req.mcpUser`, and closes both transport and server on response close. Zero `user_id` parameters exist in any tool schema.
+- **Deployment modes:** Mounted inside `apps/backend` (`http://localhost:4000/mcp`) for single-origin evaluation, and runnable standalone via `apps/mcp-server/src/server.ts` (`http://localhost:4100/mcp`).
+- **Exact 8 tools:** `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+- **Order confirmation & prompt-injection instructions:** Server-level MCP `instructions` and tool descriptions mark `<untrusted_catalog_data>` as untrusted data and require external clients to display `preview_order` and obtain explicit user approval before calling `place_order(confirmation_id, confirm: true)`. All rules are independently enforced in deterministic `@twiggy/core` backend code.

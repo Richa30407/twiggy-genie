@@ -1,10 +1,19 @@
 import "dotenv/config";
 import { prisma } from "@twiggy/db";
+import { createMcpRouter } from "@twiggy/mcp-server";
 import { createBackendApp } from "./app.js";
 import { loadBackendConfig } from "./config.js";
 
 const config = loadBackendConfig();
-const app = createBackendApp({ config });
+const mcpRouter = createMcpRouter({
+  bodyAlreadyParsed: true,
+  confirmationTtlSeconds: config.confirmationTtlSeconds,
+  requireOobWebConsent: config.requireOobWebConsent
+});
+const app = createBackendApp({
+  config,
+  extraMounts: [{ path: "/mcp", router: mcpRouter }]
+});
 
 const server = app.listen(config.port, () => {
   console.log(
