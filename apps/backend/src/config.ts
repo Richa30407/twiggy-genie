@@ -11,6 +11,10 @@ const configSchema = z.object({
     .default("false")
     .transform((v) => v === "true"),
   SESSION_COOKIE_NAME: z.string().min(1).default("twiggy_session"),
+  COOKIE_SECURE: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === "true")),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(180),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30)
@@ -19,6 +23,7 @@ const configSchema = z.object({
 export interface BackendConfig {
   nodeEnv: "development" | "test" | "production";
   isProd: boolean;
+  cookieSecure: boolean;
   port: number;
   jwtSecret: string;
   corsOrigins: string[];
@@ -46,6 +51,7 @@ export function loadBackendConfig(
   return {
     nodeEnv: parsed.NODE_ENV,
     isProd: parsed.NODE_ENV === "production",
+    cookieSecure: parsed.COOKIE_SECURE ?? parsed.NODE_ENV === "production",
     port: parsed.PORT,
     jwtSecret: parsed.JWT_SECRET,
     corsOrigins,

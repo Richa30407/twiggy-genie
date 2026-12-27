@@ -1,7 +1,7 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: twiggy-genie-postgres
+    container_name: ${POSTGRES_CONTAINER_NAME:-twiggy-genie-postgres}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-twiggy}
@@ -17,6 +17,90 @@ services:
       timeout: 5s
       retries: 10
       start_period: 5s
+
+  # One-shot migration runner ensuring schema & CHECK constraints exist before app traffic.
+  migrate:
+    profiles: ["app", "standalone-mcp"]
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    command: ["npm", "--workspace=@twiggy/db", "run", "migrate:deploy"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:-twiggy_dev}@postgres:5432/${POSTGRES_DB:-twiggy_genie}?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  backend:
+    profiles: ["app", "standalone-mcp"]
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:-twiggy_dev}@postgres:5432/${POSTGRES_DB:-twiggy_genie}?schema=public
+      JWT_SECRET: ${JWT_SECRET:-change-this-in-production-to-at-least-32-chars}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      CONFIRMATION_TTL_SECONDS: ${CONFIRMATION_TTL_SECONDS:-300}
+      REQUIRE_OOB_WEB_CONSENT: ${REQUIRE_OOB_WEB_CONSENT:-false}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    ports:
+      - "${BACKEND_PORT:-4000}:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # Optional isolated standalone MCP server (same authoritative /mcp implementation).
+  mcp-server:
+    profiles: ["standalone-mcp"]
+    build:
+      context: .
+      dockerfile: apps/mcp-server/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      MCP_PORT: "4100"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:-twiggy_dev}@postgres:5432/${POSTGRES_DB:-twiggy_genie}?schema=public
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      CONFIRMATION_TTL_SECONDS: ${CONFIRMATION_TTL_SECONDS:-300}
+      REQUIRE_OOB_WEB_CONSENT: ${REQUIRE_OOB_WEB_CONSENT:-false}
+    ports:
+      - "${MCP_PORT:-4100}:4100"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    profiles: ["app", "standalone-mcp"]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        BACKEND_API_URL: http://backend:4000
+        MCP_SERVER_URL: ${DOCKER_MCP_SERVER_URL:-http://backend:4000/mcp}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:-twiggy_dev}@postgres:5432/${POSTGRES_DB:-twiggy_genie}?schema=public
+      BACKEND_API_URL: http://backend:4000
+      MCP_SERVER_URL: ${DOCKER_MCP_SERVER_URL:-http://backend:4000/mcp}
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   twiggy_pgdata:

@@ -55,7 +55,7 @@ export function setSessionCookie(
   res.cookie(config.sessionCookieName, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: config.isProd,
+    secure: config.cookieSecure,
     path: "/",
     maxAge: 7 * 24 * 60 * 60 * 1000
   });
@@ -65,7 +65,7 @@ export function clearSessionCookie(res: Response, config: BackendConfig): void {
   res.clearCookie(config.sessionCookieName, {
     httpOnly: true,
     sameSite: "lax",
-    secure: config.isProd,
+    secure: config.cookieSecure,
     path: "/"
   });
 }
