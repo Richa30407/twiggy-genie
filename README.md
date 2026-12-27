@@ -12,15 +12,16 @@ AI-powered food ordering platform built as a TypeScript monorepo with three clea
 - **Milestone 2 (Official Dataset Import & Core Guardrails):** Complete ([`db34e32`](https://github.com/Richa30407/twiggy-genie/commit/db34e328ebac7dcf74916a2b98d3402bdca5b418)) — idempotent importer/verifier for all 120 restaurants (`R001`–`R120`) and 3,000 dishes (`D0001`–`D3000`), explicit `VegType` diet & 7-allergen synonym guardrails, zero-fee budget cap, single-restaurant cart policy, IST overnight `open_hours` parser, Haversine ETA, deterministic 5-stage order lifecycle simulator, prompt-injection sanitizer/scanner, crypto helpers, shared commerce services, and 26 passing Vitest unit tests.
 - **Milestone 3 (Twiggy Commerce Backend):** Complete ([`8f3e81b`](https://github.com/Richa30407/twiggy-genie/commit/8f3e81b63b1a4ef7042a97cc058d893a7c4fc94d)) — Express REST API (`/api/v1/*`), exact `POST /api/eval/token`, web-session-only human consent approval endpoint (`POST /api/v1/confirmations/:id/consent`), Helmet, strict CORS allowlist, rate limiting, `64kb` body cap, token-redacted structured logging, and 12 passing real-DB Supertest integration tests.
 - **Milestone 4 (Twiggy MCP Server):** Complete ([`27ab480`](https://github.com/Richa30407/twiggy-genie/commit/27ab4804eb70fce18e54a2291c346018cbca9228)) — single authoritative implementation of the exact 8 MCP tools using official `@modelcontextprotocol/sdk` (`1.32.3`) over stateless Streamable HTTP at `/mcp` with per-user SHA-256 Bearer auth (mounted inside `apps/backend` at `:4000/mcp` and runnable standalone at `:4100/mcp`), plus 6 passing official MCP Client SDK integration tests.
-- **Milestone 5 (Genie AI Web App):** Complete — Next.js 15 App Router + Tailwind CSS frontend with auth, profile & MCP token manager, guardrail activity feed, restaurant search/filters, menu safety badges (Veg/Jain/Egg/Non-Veg/allergens/spice `0–5`/closed/injection warnings), single-restaurant cart with zero-fee budget bar & switch-restaurant modal, explicit human `Confirm & Place Order` card, 5-stage order tracking timeline with `PLACED`-only cancel, and multi-turn Genie AI chat dynamically loading all 8 live `/mcp` tools (Gemini default + optional OpenAI adapter, autonomous `place_order` blocked). 49/49 tests passing.
-- **Milestones 6–7:** Pending approval after each milestone completion report.
+- **Milestone 5 (Genie AI Web App):** Complete ([`b54fc6e`](https://github.com/Richa30407/twiggy-genie/commit/b54fc6e71cf9d2766ebf13c4d370a5584d8ee7d9)) — Next.js 15 App Router + Tailwind CSS frontend with auth, profile & MCP token manager, guardrail activity feed, restaurant search/filters, menu safety badges, single-restaurant cart with zero-fee budget bar & switch-restaurant modal, explicit human `Confirm & Place Order` card, 5-stage order tracking timeline with `PLACED`-only cancel, and multi-turn Genie AI chat dynamically loading all 8 live `/mcp` tools (Gemini default + optional OpenAI adapter, autonomous `place_order` blocked).
+- **Milestone 6 (Official Evaluations & Safety Regression Suite):** Complete — live `evals/` runner testing all **40 unmodified official intents** (`34 PASS / 0 FAIL / 6 LLM_REQUIRED` in `mcp-contract` mode with zero fake LLM responses) plus **41 independent safety regression tests** (`41/41 PASS`, covering all 8 prompt-injected restaurants, all 9 closed restaurants, explicit `VegType` diet matrix, all 7 allergen synonyms, budget cap, cart conflicts, confirmation replay/expiry/tamper/human consent, `PLACED`-only cancel across all 4 later stages, and high-value `> ₹2,000` flag). Emits JSON & Markdown scorecards under gitignored `evals/reports/`. **53/53 workspace tests passing.**
+- **Milestone 7 (Final Hardening & Deployment Readiness):** Pending approval after Milestone 6 report.
 
 ## Prerequisites
 
 - Node.js `>= 20` (tested on `v22.23.5`)
 - npm `>= 10`
 - Docker & Docker Compose (for local PostgreSQL 16)
-- Server-side `GOOGLE_GENERATIVE_AI_API_KEY` (or `OPENAI_API_KEY` with `LLM_PROVIDER=openai`) for live Genie AI chat
+- Server-side `GOOGLE_GENERATIVE_AI_API_KEY` (or `OPENAI_API_KEY` with `LLM_PROVIDER=openai`) for live Genie AI chat & `--mode=llm` evals
 
 ## Local Setup
 
@@ -34,7 +35,8 @@ npm run db:verify      # Asserts exact 120 restaurants, 3,000 dishes, IDs, count
 npm run build          # Topological workspace build (incl. Next.js production build)
 npm run typecheck
 npm run lint
-npm test               # Runs core + backend + MCP SDK + web tests (49 tests)
+npm test               # Runs core + backend + MCP SDK + web + evals tests (53 tests)
+npm run eval           # Runs all 40 official intents + 41 safety regression tests (writes evals/reports/latest-eval.{json,md})
 npm --workspace=@twiggy/backend run dev      # Starts Commerce API + /mcp on http://localhost:4000
 npm --workspace=@twiggy/web run dev          # Starts Genie AI Web App on http://localhost:3000
 npm --workspace=@twiggy/mcp-server run dev   # Optional standalone MCP server on http://localhost:4100/mcp
@@ -101,3 +103,4 @@ Then configure your Streamable HTTP MCP client:
 - **26 Dec 2026 (M3):** Antigravity ran a targeted `npm audit` (prod vs. dev), implemented the Express Commerce Backend (`apps/backend`) with `/api/v1/*`, exact `POST /api/eval/token`, web-session-only human consent endpoint, Helmet, strict CORS, rate limiting, token-redacted logging, and 12 passing real-DB Supertest integration tests.
 - **27 Dec 2026 (M4):** Antigravity implemented the single authoritative Twiggy MCP Server (`apps/mcp-server`) using `@modelcontextprotocol/sdk@1.32.3` over stateless Streamable HTTP at `/mcp` with per-user SHA-256 Bearer auth and exact 8 tools, mounted `/mcp` in `apps/backend` plus a standalone server entrypoint, enforced topological build order, and verified with 6 official MCP Client SDK integration tests (44/44 total passing).
 - **27 Dec 2026 (M5):** Antigravity built the complete Genie AI Web App (`apps/web`) in Next.js 15 App Router + Tailwind CSS, generated editorial hero food photography, wired live `/mcp` Streamable HTTP dynamic tool discovery with Gemini default + optional OpenAI adapter, enforced blocked autonomous `place_order` and explicit human consent clicks, added 5 web unit tests, and passed full build/typecheck/lint/test (49/49 passing).
+- **27 Dec 2026 (M6):** Antigravity reviewed all `npm audit` vulnerabilities without `--force`, built the live evaluation runner (`evals/`) executing all 40 unmodified official intents (`34 PASS / 0 FAIL / 6 LLM_REQUIRED` in `mcp-contract` mode) and 41 independent safety regression tests (`41/41 PASS`, covering all 8 prompt-injected restaurants, all 9 closed restaurants, diet/allergen/budget/cart/confirmation/consent/cancel/high-value gates), emitted JSON & Markdown scorecards, added 4 eval unit tests (53/53 passing).

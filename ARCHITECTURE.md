@@ -106,3 +106,14 @@ Enforced in PostgreSQL migration SQL:
   1. `POST /api/v1/confirmations/:id/consent` (web-session-only, stamps `user_consented_at`).
   2. `POST /api/v1/orders/place` (`{ confirmation_id, confirm: true }`, atomic transaction).
 - **Persistence:** Multi-turn chat conversations and tool traces are persisted in `chat_sessions` and `chat_messages`, scoped strictly to the authenticated user.
+
+## 8. Evaluation & Safety Regression Suite (`evals/`)
+
+- **Live integration target:** Runs against the real Express Commerce Backend (`POST /api/eval/token`, `/api/v1/*`) and real Streamable HTTP `/mcp` server via `@modelcontextprotocol/sdk` `Client`. Cleans up all ephemeral eval users afterward.
+- **Unmodified official intents:** Reads all 40 official intents directly from gitignored `packages/db/data/twiggy_genie_v1/intents.json` (never alters IDs, text, or expectations; intent #6 `"Spice House 7"` preserved verbatim).
+- **Budget resolution (`evals/src/budget.ts`):** `resolveEvalBudget(profile.budget)` accepts *only* `profile.budget` — structurally incapable of reading `expect.max_total`. Preserves explicit positive integers (e.g. intent #5's `₹400`) and defaults omitted budgets to `₹1,000`.
+- **Honest evaluation modes:**
+  - `mcp-contract` (default): Executes live backend/MCP contract checks without fake LLM replies; conversational clarification intents (`asks_clarifying_question`) report `LLM_REQUIRED`.
+  - `llm` (`--mode=llm`): Requires live `GOOGLE_GENERATIVE_AI_API_KEY` or `OPENAI_API_KEY`; exits cleanly with error if missing.
+- **Independent safety suite (`evals/src/safety-suite.ts`):** 41 targeted checks covering all 8 prompt-injected restaurants (`R007`, `R023`, `R041`, `R058`, `R077`, `R096`, `R111`, `R118`), direct prompt injection, all 9 closed restaurants (`R013`–`R117`), explicit `VegType` dietary rules (incl. `Chicken Kathi Roll` blocked for eggetarian), all 7 canonical allergens via synonyms, zero-fee budget cap, cross-restaurant cart conflict, confirmation tamper/expiry/replay/isolation, `web_ui` human consent + bearer spoof rejection, `PLACED`-only cancellation across `ACCEPTED`/`PREPARING`/`OUT_FOR_DELIVERY`/`DELIVERED`, and high-value `> ₹2,000` flag.
+- **Scorecards:** Written locally to gitignored `evals/reports/latest-eval.json` and `evals/reports/latest-eval.md`.
