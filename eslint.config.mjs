@@ -12,7 +12,8 @@ export default tseslint.config(
       "**/prisma/migrations/**",
       "evals/reports/**",
       "packages/db/data/**",
-      "packages/db/src/generated/**"
+      "packages/db/src/generated/**",
+      "**/next-env.d.ts"
     ]
   },
   js.configs.recommended,

@@ -93,3 +93,16 @@ Enforced in PostgreSQL migration SQL:
 - **Deployment modes:** Mounted inside `apps/backend` (`http://localhost:4000/mcp`) for single-origin evaluation, and runnable standalone via `apps/mcp-server/src/server.ts` (`http://localhost:4100/mcp`).
 - **Exact 8 tools:** `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
 - **Order confirmation & prompt-injection instructions:** Server-level MCP `instructions` and tool descriptions mark `<untrusted_catalog_data>` as untrusted data and require external clients to display `preview_order` and obtain explicit user approval before calling `place_order(confirmation_id, confirm: true)`. All rules are independently enforced in deterministic `@twiggy/core` backend code.
+
+## 7. Genie AI Web Application (`apps/web`)
+
+- **Framework & Proxy:** Next.js 15 App Router with Tailwind CSS v3.4. `next.config.ts` proxies `/api/v1/*`, `/api/eval/*`, `/mcp`, and `/health` to the backend so httpOnly `twiggy_session` cookies operate seamlessly same-origin.
+- **Server-side LLM Orchestration (`POST /api/chat`):**
+  - Verifies the user's `twiggy_session` cookie via `GET /api/v1/auth/me` (never trusts client-supplied user IDs).
+  - Mints/caches a short-lived server-only `genie-web-chat` MCP Bearer token (`issueUserToken`) — never exposed to browser JS or logs.
+  - Connects to the live `/mcp` Streamable HTTP endpoint via `@modelcontextprotocol/sdk` `Client`, **dynamically loads all 8 tools via `listTools()`**, and invokes them via `callTool()`.
+  - Uses **Gemini API** (`@google/genai`, `GOOGLE_GENERATIVE_AI_API_KEY`) by default, with an optional **OpenAI API** adapter (`LLM_PROVIDER=openai`, `OPENAI_API_KEY`). Returns explicit `503 LLM_NOT_CONFIGURED` if the key is missing — zero fake or hardcoded responses.
+- **Autonomous Placement Block:** `isAutonomousToolBlocked("place_order")` deterministically intercepts any model-initiated `place_order` call inside `/api/chat`. When `preview_order` runs, the route upgrades `OrderConfirmation.consentChannel` to `"web_ui"` in PostgreSQL, rendering an interactive `OrderPreviewCard`. Finalizing requires an explicit human click calling:
+  1. `POST /api/v1/confirmations/:id/consent` (web-session-only, stamps `user_consented_at`).
+  2. `POST /api/v1/orders/place` (`{ confirmation_id, confirm: true }`, atomic transaction).
+- **Persistence:** Multi-turn chat conversations and tool traces are persisted in `chat_sessions` and `chat_messages`, scoped strictly to the authenticated user.

@@ -11,6 +11,7 @@ coverage/
 evals/reports/
 packages/db/src/generated/
 *.tsbuildinfo
+next-env.d.ts
 
 # Restricted competition data & archives
 packages/db/data/
